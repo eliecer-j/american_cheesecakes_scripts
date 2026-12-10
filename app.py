@@ -9,7 +9,7 @@ import xlrd
 import typer, json
 import sys
 from openpyxl import load_workbook
-
+import pathlib
 
 app = typer.Typer()
 
@@ -431,7 +431,40 @@ def auto():
     print(f"  ⚠ Sobrantes en resultado.csv: {len(sobrantes)}  (existen en ventas/stock pero no en el Excel)")
     for nombre in sobrantes:
         print(f"      - {nombre}")
-            
+
+@app.command()
+def ventas_mes(path:str):
+    """
+         ==> tomar el archivo de ventas del mes y generar el archivo resultados.xlsx con la tabla pivotada por sucursal y fecha
+    """
+    path = pathlib.Path(path)
+    if not path.exists():
+        print(f"El archivo {path} no existe.")
+        return
+    if not path.endswith('.xlsx'):
+        print(f"El archivo {path} no es un archivo .xlsx.")
+        return
+    
+    df = pd.read_excel(path, engine="openpyxl", sheet_name="Movimiento Caja Rango Fechas")
+
+
+
+    df["Fecha y Hora"] = pd.to_datetime(df["Fecha y Hora"]).dt.normalize()
+
+
+    tabla = df.pivot_table(
+        index="Fecha y Hora",
+        columns="Sucursal",
+        values="V. Cobrado",      # la columna que quieres sumar/contar
+        aggfunc="sum",        # sum, mean, count, max, min...
+        fill_value=0          # reemplaza NaN por 0
+    )
+
+    try:
+        tabla.to_excel("resultados.xlsx", engine="openpyxl", sheet_name="Movimiento fechas agrupadas", index=True)
+        print("Archivo resultados.xlsx generado correctamente. 👍")
+    except Exception as e:
+        print(f"Error al guardar el archivo: {e}")
 
 if __name__ == "__main__":
     app()
