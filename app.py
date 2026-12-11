@@ -437,16 +437,20 @@ def ventas_mes(path:str):
     """
          ==> tomar el archivo de ventas del mes y generar el archivo resultados.xlsx con la tabla pivotada por sucursal y fecha
     """
-    path = pathlib.Path(path)
+    path = pathlib.Path(path).absolute().resolve()  
     if not path.exists():
         print(f"El archivo {path} no existe.")
         return
-    if not path.endswith('.xlsx'):
+    if not path.suffix == ".xlsx":
         print(f"El archivo {path} no es un archivo .xlsx.")
         return
     
-    df = pd.read_excel(path, engine="openpyxl", sheet_name="Movimiento Caja Rango Fechas")
+    df = pd.read_excel(path, engine="openpyxl", sheet_name="Movimiento Caja Rango Fechas", skiprows=1)
+    if "Fecha y Hora" not in df.columns or "Sucursal" not in df.columns or "V. Cobrado" not in df.columns:
+        print("El archivo no contiene las columnas necesarias: 'Fecha y Hora', 'Sucursal', 'V. Cobrado'.")
+        return
 
+    print('\nGenerando tabla:::')
 
 
     df["Fecha y Hora"] = pd.to_datetime(df["Fecha y Hora"]).dt.normalize()
@@ -461,8 +465,8 @@ def ventas_mes(path:str):
     )
 
     try:
-        tabla.to_excel("resultados.xlsx", engine="openpyxl", sheet_name="Movimiento fechas agrupadas", index=True)
-        print("Archivo resultados.xlsx generado correctamente. 👍")
+        tabla.to_excel("ventas_compilatorio/resultados.xlsx", engine="openpyxl", sheet_name="Movimiento fechas agrupadas", index=True)
+        print("\nArchivo ventas_compilatorio/resultados.xlsx generado correctamente. 👍")
     except Exception as e:
         print(f"Error al guardar el archivo: {e}")
 
