@@ -455,6 +455,8 @@ def ventas_mes(path:str):
 
     df["Fecha y Hora"] = pd.to_datetime(df["Fecha y Hora"]).dt.normalize()
 
+    cero = ((df['Anulado'] == 'S') | (df['Anulado'] == 's'))
+    df.loc[cero, 'V. Cobrado'] = 0
 
     tabla = df.pivot_table(
         index="Fecha y Hora",
