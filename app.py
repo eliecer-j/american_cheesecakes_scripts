@@ -304,7 +304,7 @@ def auto():
         pass
 
     ARCHIVO_EXCEL = "base/base_0.xlsx"
-    HOJA = "base_0"
+    HOJA = "base_0_navidad"
     FILE_CSV = "resultado/resultado.csv"
 
     resultado = pd.read_csv(FILE_CSV, sep='|')
