@@ -1,0 +1,10 @@
+PySide6==6.12.1
+pandas==3.0.6
+openpyxl==3.1.5
+xlrd==2.0.2
+
+# Desarrollo / pruebas
+pytest==9.2.0
+
+# Empaquetado (opcional)
+# pyinstaller
