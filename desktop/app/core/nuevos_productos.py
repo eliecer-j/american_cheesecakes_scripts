@@ -5,10 +5,15 @@ from __future__ import annotations
 
 import copy
 import json
+import re
+import shutil
+import unicodedata
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
 
+from . import paths
 from .excel_base import operaciones
 from .excel_base.generador import SHEET_NAME_DEFAULT, get_sheet
 
@@ -57,6 +62,245 @@ def mapa_inverso(mapeo: dict) -> dict[str, str]:
     return inverso
 
 
+# --------------------------------------------------------------------------- respaldo / sincronización del mapeo
+def respaldar_mapeo(json_file: str | Path | None = None, backups: str | Path | None = None) -> Path | None:
+    origen = Path(json_file) if json_file else paths.json_productos()
+    if not origen.exists():
+        return None
+    backups_dir = Path(backups) if backups else paths.json_backups_dir()
+    backups_dir.mkdir(parents=True, exist_ok=True)
+    ahora = datetime.now()
+    destino = backups_dir / f"{origen.stem}_{ahora.strftime('%Y-%m-%d-%H-%M-%S')}.json"
+    if destino.exists():
+        destino = backups_dir / f"{origen.stem}_{ahora.strftime('%Y-%m-%d-%H-%M-%S-%f')}.json"
+    shutil.copy2(origen, destino)
+    return destino
+
+
+def _cargar_mapeo_si_existe(json_file: str | Path) -> dict:
+    ruta = Path(json_file)
+    if not ruta.exists():
+        return {}
+    try:
+        return cargar_mapeo(ruta)
+    except Exception:
+        return {}
+
+
+def _guardar_mapeo_con_respaldo(mapeo: dict, json_file: str | Path) -> Path | None:
+    ruta = Path(json_file)
+    respaldo = respaldar_mapeo(ruta)
+    guardar_mapeo(mapeo, ruta)
+    return respaldo
+
+
+def renombrar_en_mapeo(json_file: str | Path, nombre_anterior: str, nombre_nuevo: str) -> dict:
+    """Cambia la clave del mapeo al renombrar un producto en el Excel base."""
+    resultado: dict = {"actualizado": False, "respaldo": None, "clave_anterior": None}
+    anterior = (nombre_anterior or "").strip()
+    nuevo = (nombre_nuevo or "").strip()
+    if not anterior or not nuevo or anterior == nuevo:
+        return resultado
+    ruta = Path(json_file)
+    mapeo = _cargar_mapeo_si_existe(ruta)
+    if not mapeo:
+        return resultado
+    clave = anterior if anterior in mapeo else None
+    if clave is None:
+        objetivo = anterior.upper()
+        clave = next((k for k in mapeo if k.strip().upper() == objetivo), None)
+    if clave is None:
+        return resultado
+    valor = mapeo.pop(clave)
+    mapeo[nuevo] = valor
+    respaldo = _guardar_mapeo_con_respaldo(mapeo, ruta)
+    resultado.update(
+        {
+            "actualizado": True,
+            "respaldo": str(respaldo) if respaldo else None,
+            "clave_anterior": clave,
+        }
+    )
+    return resultado
+
+
+def eliminar_del_mapeo(json_file: str | Path, nombres) -> dict:
+    """Elimina del mapeo las claves de productos eliminados del Excel base."""
+    resultado: dict = {"actualizado": False, "respaldo": None, "eliminados": []}
+    if isinstance(nombres, str):
+        nombres = [nombres]
+    objetivos = {str(n).strip().upper() for n in (nombres or []) if str(n).strip()}
+    if not objetivos:
+        return resultado
+    ruta = Path(json_file)
+    mapeo = _cargar_mapeo_si_existe(ruta)
+    if not mapeo:
+        return resultado
+    eliminar = [k for k in mapeo if k.strip().upper() in objetivos]
+    if not eliminar:
+        return resultado
+    for clave in eliminar:
+        mapeo.pop(clave, None)
+    respaldo = _guardar_mapeo_con_respaldo(mapeo, ruta)
+    resultado.update(
+        {
+            "actualizado": True,
+            "respaldo": str(respaldo) if respaldo else None,
+            "eliminados": eliminar,
+        }
+    )
+    return resultado
+
+
+def sincronizar_mapeo_con_modelo(
+    modelo_anterior: dict | None,
+    modelo_nuevo: dict,
+    json_file: str | Path,
+    nombre_hoja: str | None = None,
+) -> dict:
+    """Sincroniza las claves del mapeo tras importar o cambiar el Excel base.
+
+    - Detecta renombrados por fila: mismo número de fila de producto, el nombre anterior ya
+      no existe en el Excel nuevo y el nombre nuevo no existía en el Excel anterior.
+    - Elimina claves de productos que ya no existen en el Excel nuevo.
+    """
+    resultado: dict = {
+        "actualizado": False,
+        "respaldo": None,
+        "renombrados": {},
+        "eliminados": [],
+    }
+    ruta = Path(json_file)
+    mapeo = _cargar_mapeo_si_existe(ruta)
+    if not mapeo:
+        return resultado
+    try:
+        productos_nuevos = operaciones.listar_productos(modelo_nuevo, nombre_hoja)
+    except Exception:
+        return resultado
+    nombres_nuevos = {p["nombre"].strip().upper() for p in productos_nuevos}
+
+    renombres: dict[str, str] = {}
+    if modelo_anterior:
+        try:
+            productos_antes = operaciones.listar_productos(modelo_anterior, nombre_hoja)
+        except Exception:
+            productos_antes = []
+        nombres_antes = {p["nombre"].strip().upper() for p in productos_antes}
+        nuevos_por_fila = {p["fila"]: p["nombre"].strip() for p in productos_nuevos}
+        for viejo in productos_antes:
+            nuevo = nuevos_por_fila.get(viejo["fila"])
+            if not nuevo:
+                continue
+            viejo_nombre = viejo["nombre"].strip()
+            if viejo_nombre.upper() == nuevo.upper():
+                continue
+            if viejo_nombre.upper() in nombres_nuevos:
+                continue
+            if nuevo.upper() in nombres_antes:
+                continue
+            renombres[viejo_nombre.upper()] = nuevo
+
+    nuevo_mapeo: dict[str, str] = {}
+    renombrados_aplicados: dict[str, str] = {}
+    eliminados: list[str] = []
+    for clave, valor in mapeo.items():
+        clave_actual = clave
+        up = clave.strip().upper()
+        if up not in nombres_nuevos and up in renombres:
+            clave_actual = renombres[up]
+            renombrados_aplicados[clave] = clave_actual
+            up = clave_actual.strip().upper()
+        if up not in nombres_nuevos:
+            eliminados.append(clave)
+            continue
+        if clave_actual not in nuevo_mapeo:
+            nuevo_mapeo[clave_actual] = valor
+
+    if nuevo_mapeo == mapeo:
+        return resultado
+    respaldo = _guardar_mapeo_con_respaldo(nuevo_mapeo, ruta)
+    resultado.update(
+        {
+            "actualizado": True,
+            "respaldo": str(respaldo) if respaldo else None,
+            "renombrados": renombrados_aplicados,
+            "eliminados": eliminados,
+        }
+    )
+    return resultado
+
+
+def _normalizar_nombre(nombre) -> str:
+    texto = "" if nombre is None else str(nombre)
+    texto = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
+    texto = re.sub(r"[^A-Za-z0-9]+", " ", texto)
+    return " ".join(texto.strip().upper().split())
+
+
+def _familias_de_secciones(model: dict, nombre_hoja: str | None = None) -> set[str]:
+    familias: set[str] = set()
+    for seccion in operaciones.obtener_secciones(model, nombre_hoja):
+        norm = _normalizar_nombre(seccion.get("nombre", ""))
+        if len(norm) >= 4:
+            familias.add(norm)
+            familias.add(f"GRUPO {norm}")
+    return familias
+
+
+def _variantes_normalizadas(nombre: str, familias: set[str]) -> list[str]:
+    norm = _normalizar_nombre(nombre)
+    variantes = [norm] if norm else []
+    for familia in sorted(familias, key=len, reverse=True):
+        if norm.startswith(familia + " "):
+            resto = norm[len(familia):].strip()
+            if resto:
+                variantes.append(resto)
+    return variantes
+
+
+def construir_equivalencias(
+    model: dict,
+    nombres,
+    json_file: str | Path,
+    nombre_hoja: str | None = None,
+) -> dict[str, str]:
+    """Devuelve ``nombre_en_resultado -> nombre_en_Excel`` para los nombres indicados.
+
+    Usa primero el mapeo JSON y, si falta o no coincide, intenta una coincidencia
+    normalizada contra los nombres del Excel: sin tildes, signos, espacios repetidos
+    ni prefijo de familia/sección (por ejemplo ``GALLETERIA CAJA GALLETAS RODOLFO .``
+    con ``CAJA GALLETAS RODOLFO``).
+    """
+    mapeo = cargar_mapeo(json_file)
+    inverso = mapa_inverso(mapeo)
+    excel_nombres = [str(n).strip() for n in operaciones.nombres_en_excel(model, nombre_hoja) if str(n).strip()]
+    excel_set = set(excel_nombres)
+    familias = _familias_de_secciones(model, nombre_hoja)
+    indice_norm: dict[str, set[str]] = {}
+    for excel in excel_nombres:
+        indice_norm.setdefault(_normalizar_nombre(excel), set()).add(excel)
+
+    equivalencias: dict[str, str] = {}
+    for nombre in nombres:
+        if not isinstance(nombre, str) or not nombre.strip() or nombre in equivalencias:
+            continue
+        candidato = inverso.get(nombre) or inverso.get(nombre.strip())
+        if candidato and candidato.strip() in excel_set:
+            equivalencias[nombre] = candidato.strip()
+            continue
+        if nombre.strip() in excel_set:
+            equivalencias[nombre] = nombre.strip()
+            continue
+        for variante in _variantes_normalizadas(nombre, familias):
+            hits = indice_norm.get(variante)
+            if hits:
+                if len(hits) == 1:
+                    equivalencias[nombre] = next(iter(hits))
+                break
+    return equivalencias
+
+
 def detectar_candidatos(
     model: dict,
     resultado_file: str | Path,
@@ -74,7 +318,8 @@ def detectar_candidatos(
     mapeo = cargar_mapeo(json_file)
     inverso = mapa_inverso(mapeo)
     df = pd.read_csv(resultado_file, sep="|")
-    excel_names = {n.strip() for n in operaciones.nombres_en_excel(model, nombre_hoja)}
+    nombres_resultado = df["nombre"].tolist() if "nombre" in df.columns else []
+    equivalencias = construir_equivalencias(model, nombres_resultado, json_file, nombre_hoja)
 
     candidatos: list[dict] = []
     vistos: set[str] = set()
@@ -87,9 +332,9 @@ def detectar_candidatos(
         if nombre_merge in vistos:
             continue
         vistos.add(nombre_merge)
-        excel_sugerido = inverso.get(nombre_merge, nombre_merge).strip()
-        if excel_sugerido in excel_names:
+        if nombre_merge in equivalencias:
             continue
+        excel_sugerido = inverso.get(nombre_merge, nombre_merge).strip()
 
         ventas = {s: (_num(row.get(s)) if s in columnas else None) for s in SUCURSALES}
         stock = {s: (_num(row.get(f"{s}_stock")) if f"{s}_stock" in columnas else None) for s in SUCURSALES}
@@ -178,11 +423,13 @@ def agregar_seleccionados(
     # éxito: aplicar cambios al modelo original y guardar JSON
     model.clear()
     model.update(copia)
+    respaldo_mapeo = None
     if mapeo != mapeo_original:
-        guardar_mapeo(mapeo, json_file)
+        respaldo_mapeo = _guardar_mapeo_con_respaldo(mapeo, json_file)
 
     return {
         "agregados": agregados,
         "json_actualizado": mapeo != mapeo_original,
+        "respaldo_mapeo": str(respaldo_mapeo) if respaldo_mapeo else None,
         "resumen": f"{len(agregados)} producto(s) agregados al Excel base",
     }

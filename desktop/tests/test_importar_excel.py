@@ -57,6 +57,33 @@ def test_importar_cambios_externos_desde_excel_base(data_tmp):
     assert celda_previa == celda_original
 
 
+def test_importar_renombre_en_excel_actualiza_mapeo(data_tmp):
+    from app.core import nuevos_productos as np
+
+    excel = paths.base_excel()
+    json_file = paths.json_productos()
+    clave_vieja = "CAJA GALLETAS RODOLFO"
+    clave_nueva = "CAJA GALLETAS RODOLFO IMPORTADA"
+    mapeo_antes = np.cargar_mapeo(json_file)
+    valor = mapeo_antes[clave_vieja]
+
+    wb = load_workbook(excel)
+    ws = wb["base_0_navidad"]
+    fila = next(r for r in range(3, ws.max_row + 1) if str(ws.cell(r, 2).value).strip() == clave_vieja)
+    ws.cell(fila, 2).value = clave_nueva
+    wb.save(excel)
+
+    res = servicio.importar_excel_base()
+    assert res["extra"]["mapeo_actualizado"] is True
+    assert res["extra"]["mapeo_renombrados"].get(clave_vieja) == clave_nueva
+    assert res["respaldos"]["mapeo"] and Path(res["respaldos"]["mapeo"]).exists()
+
+    mapeo = np.cargar_mapeo(json_file)
+    assert clave_vieja not in mapeo
+    assert mapeo[clave_nueva] == valor
+    assert clave_vieja in np.cargar_mapeo(res["respaldos"]["mapeo"])
+
+
 def test_deteccion_plantilla_pendiente_de_regenerar(data_tmp):
     excel = paths.base_excel()
     json_file = paths.plantilla_excel()

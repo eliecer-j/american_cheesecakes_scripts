@@ -179,6 +179,7 @@ def importar_excel_base(
         )
     nuevo = workbook_to_model(wb, origen="base/base_0.xlsx")
 
+    anterior = None
     if model_file.exists():
         try:
             anterior = load_model(model_file)
@@ -196,17 +197,32 @@ def importar_excel_base(
 
     log(f"Guardando plantilla desde {excel_file.name}…")
     save_model(nuevo, model_file)
+
+    # Sincronizar el mapeo de equivalencias con los nombres del Excel importado
+    from .. import nuevos_productos as np_mapeo
+
+    mapeo_res = np_mapeo.sincronizar_mapeo_con_modelo(anterior, nuevo, paths.json_productos())
+    if mapeo_res.get("actualizado"):
+        log(
+            "Mapeo JSON actualizado: "
+            f"{len(mapeo_res.get('renombrados') or {})} renombrado(s), "
+            f"{len(mapeo_res.get('eliminados') or [])} eliminado(s)."
+        )
     marcar_sincronizado(excel_file, model_file)
     log(f"Plantilla actualizada: {model_file}")
 
     respaldos = {
         "excel": str(respaldo_excel) if respaldo_excel else None,
         "plantilla": str(respaldo_plantilla) if respaldo_plantilla else None,
+        "mapeo": mapeo_res.get("respaldo"),
     }
     respaldo_principal = respaldos["plantilla"] or respaldos["excel"]
     hojas = len(nuevo.get("hojas", []))
+    salidas = [str(excel_file), str(model_file)]
+    if mapeo_res.get("actualizado"):
+        salidas.append(str(paths.json_productos()))
     return {
-        "salidas": [str(excel_file), str(model_file)],
+        "salidas": salidas,
         "respaldo": respaldo_principal,
         "respaldos": respaldos,
         "resumen": f"Plantilla importada desde {excel_file.name} ({hojas} hoja(s))",
@@ -214,6 +230,10 @@ def importar_excel_base(
             "importado_desde": str(excel_file),
             "respaldo_excel": respaldos["excel"],
             "respaldo_plantilla": respaldos["plantilla"],
+            "respaldo_mapeo": respaldos["mapeo"],
+            "mapeo_actualizado": bool(mapeo_res.get("actualizado")),
+            "mapeo_renombrados": mapeo_res.get("renombrados") or {},
+            "mapeo_eliminados": mapeo_res.get("eliminados") or [],
         },
     }
 

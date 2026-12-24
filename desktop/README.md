@@ -18,6 +18,19 @@ con **login**, **base de datos SQLite**, **historial** por informe, **nuevos pro
 ..\.venv\Scripts\python.exe main.py
 ```
 
+### Verificación de licencia
+Antes de mostrar el login (y al volver a abrirlo tras cerrar sesión), la app consulta el contenido
+actual de `licencias.json` en el repositorio `eliecer-j/licencias`. Usa la API de contenidos de GitHub
+con un parámetro único anticaché y, como respaldo, la URL raw
+`https://raw.githubusercontent.com/eliecer-j/licencias/refs/heads/main/licencias.json`.
+
+- Si `achek_001_ventas_informe` es `true`, continúa.
+- Si es `false`, está ausente o la respuesta no es válida, muestra **Licencia vencida** y el correo
+  de contacto `eliecerjp47@gmail.com`, y se cierra.
+- Si no hay internet (timeout, DNS o error de conexión), muestra **No hay internet. No se puede
+  continuar.** y se cierra.
+- Por lo tanto, la app requiere conexión a internet al iniciarse.
+
 ### Credenciales iniciales
 
 - Usuario: `admin`
@@ -86,7 +99,7 @@ anterior sin informe queda asociado a ese informe inicial. La operación es idem
 | 🔗 **Unir Stock** | Une `ventas.csv` con el `test_stock.txt` del informe y genera `resultado/resultado.csv`. Incluye el botón **📝 Abrir en Bloc de notas** para editar el stock desde la app. |
 | 📊 **Informe Excel** | Llena la hoja `base_0_navidad` con `resultado.csv` y guarda `informes/base_0_<fecha>_modificado.xlsx` con **únicamente la hoja modificada** (`modificado`). Lista productos sin datos y sobrantes. |
 | 🆕 **Nuevos productos** | Detecta productos del merge que no están en el Excel base, los inserta en la sección elegida, actualiza el mapeo JSON y regenera el Excel base. También permite **agregar secciones nuevas** al Excel base (nombre, estilo/plantilla y posición), tanto en la herramienta como en el paso del asistente guiado; la sección se crea vacía y luego se le agregan productos. |
-| 📗 **Base Excel** | Ver la estructura del catálogo maestro, renombrar/agregar/eliminar productos, **agregar secciones nuevas** (clonando encabezado/estilo de otra sección), **eliminar secciones completas** (encabezado, productos y subtotales, ajustando fórmulas y sin poder borrar la sección de totales) e **importar cambios hechos manualmente en `base_0.xlsx`** hacia la plantilla. Cada edición regenera automáticamente el Excel base con respaldo; si hay cambios externos o falta el `.xlsx`, aparece la acción contextual **Descartar y reconstruir / Reconstruir Excel base**. |
+| 📗 **Base Excel** | Ver la estructura del catálogo maestro, renombrar/agregar/eliminar productos, **agregar secciones nuevas** (clonando encabezado/estilo de otra sección), **eliminar secciones completas** (encabezado, productos y subtotales, ajustando fórmulas y sin poder borrar la sección de totales) e **importar cambios hechos manualmente en `base_0.xlsx`** hacia la plantilla. Renombrar/eliminar e importar sincronizan automáticamente `gemini-code.json` (con respaldo en `data/json/backups/`). Cada edición regenera automáticamente el Excel base con respaldo; si hay cambios externos o falta el `.xlsx`, aparece la acción contextual **Descartar y reconstruir / Reconstruir Excel base**. |
 | 📁 **Archivos del informe** | Archivos generados en el informe activo agrupados por proceso, con Abrir / Abrir carpeta. |
 | 🕘 **Historial** | Ejecuciones del informe activo (o de todos los informes), con filtros, detalle, log, abrir salidas y eliminar/limpiar. |
 
@@ -111,8 +124,12 @@ historial, tanto si terminan bien (`ok`) como si fallan (`error`).
 ## Catálogo maestro vs. informes
 
 - **Global (catálogo maestro):** `data/plantilla/base_0.json`, `data/base/base_0.xlsx`,
-  `data/json/gemini-code.json`, `data/base/backups/`, `data/plantilla/backups/` y la marca de
-  sincronización `data/plantilla/base_0.sync.json`.
+  `data/json/gemini-code.json`, `data/base/backups/`, `data/plantilla/backups/`,
+  `data/json/backups/` y la marca de sincronización `data/plantilla/base_0.sync.json`.
+- El mapeo `gemini-code.json` se sincroniza automáticamente al renombrar/eliminar productos o
+  secciones desde Base Excel y al importar cambios desde Excel (detecta renombrados por fila y
+  elimina equivalencias de productos que ya no existen). Antes de modificarlo se guarda un respaldo
+  en `data/json/backups/`.
 - Los productos nuevos agregados desde cualquier informe actualizan el catálogo maestro (plantilla,
   Excel y JSON), por lo que estarán disponibles en ese informe y en los futuros. Los archivos ya
   generados de otros informes no se modifican.
@@ -129,6 +146,7 @@ data/
 ├── base/backups/                # Respaldos automáticos antes de regenerar
 ├── base/informes/               # (legado) informes previos a la migración
 ├── json/gemini-code.json        # Mapeo nombre Excel -> nombre merge (catálogo maestro)
+├── json/backups/                # Respaldos del mapeo antes de renombrar/eliminar/importar
 ├── test_stock.txt               # Stock semilla para nuevos informes
 ├── resultado/                   # (legado) datos previos a la migración
 ├── ventas_mod/                  # (legado) datos previos a la migración
@@ -197,26 +215,17 @@ COLUMN informe_id` y creación de tablas nuevas) sin perder usuarios ni historia
   de regenerar, importación hacia la plantilla con respaldos y conservación de metadatos/fórmulas.
 - `tests/test_flujo.py`: estado del recorrido guiado (pasos completos, estado mostrado en el listado y
   reanudación en el primer paso pendiente).
+- `tests/test_licencia.py`: verificación remota de licencia (activa, vencida, respuesta inválida, sin
+  internet y timeout) sin acceso real a la red.
+- `tests/test_mapeo_sync.py`: respaldo y sincronización de `gemini-code.json` al renombrar, eliminar
+  o importar cambios del Excel base.
 
-## Empaquetar como .exe y crear instalador (PyInstaller + Inno Setup)
+## Empaquetar y crear instalador (PyInstaller + Inno Setup)
 
-### Solo ejecutable portable
+Requisitos: **PyInstaller** en el entorno virtual e **Inno Setup 6**.
 
 ```powershell
 ..\.venv\Scripts\python.exe -m pip install pyinstaller
-pyinstaller desktop.spec
-Copy-Item -Recurse data dist\GestorDeVentas\data
-```
-
-El ejecutable queda en `dist\GestorDeVentas\GestorDeVentas.exe` y usa la carpeta `data\` que está a su lado.
-
-### Instalador con Inno Setup
-
-Requisitos: **Inno Setup 6** instalado y **PyInstaller** en el entorno virtual.
-
-Opción automática (empaqueta con PyInstaller y compila el instalador):
-
-```powershell
 .\build_installer.ps1
 ```
 
@@ -226,15 +235,23 @@ Si `ISCC.exe` está en otra ruta:
 .\build_installer.ps1 -InnoSetupPath "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
 ```
 
-Opción manual: ejecutar `pyinstaller desktop.spec` y luego abrir `installer.iss` en Inno Setup y pulsar **Compile**.
+El script:
+1. Limpia salidas anteriores (`dist\GestorDeVentas`, instalador previo, `build\`, restos de Nuitka)
+   para evitar empaquetar un ejecutable viejo.
+2. Compila con `pyinstaller --noconfirm --clean desktop.spec` usando `main.py` y el icono
+   `assets\gestor_ventas.ico`.
+3. Compila `installer.iss` → `dist\GestorDeVentas_Setup.exe`.
+
+Opción manual: ejecutar `pyinstaller desktop.spec` y luego abrir `installer.iss` en Inno Setup y
+pulsar **Compile**.
 
 El instalador queda en `dist\GestorDeVentas_Setup.exe` y:
 
 - Instala por usuario en `%LocalAppData%\Programs\GestorDeVentas` (no requiere administrador).
-- Incluye el ejecutable y las dependencias de PyInstaller.
+- Incluye el ejecutable y las dependencias de PyInstaller (`GestorDeVentas.exe` + `_internal\`).
 - Incluye solo los datos maestros limpios (`base_0.xlsx`, plantilla JSON, mapeo JSON y stock semilla);
   **no** empaqueta `app.db`, informes ni respaldos locales.
 - Crea la estructura de carpetas `data\` necesaria para trabajar.
 - En actualizaciones no sobrescribe los archivos de datos existentes (`onlyifdoesntexist`).
 - Crea acceso directo en el menú de inicio y opcionalmente en el escritorio.
-- Usa el icono `assets\gestor_ventas.ico` para el instalador y para el ejecutable (`desktop.spec`).
+- Usa el icono `assets\gestor_ventas.ico` para el instalador y para el ejecutable.

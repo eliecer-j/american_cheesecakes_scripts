@@ -15,6 +15,7 @@ data/base/informes/*
 data/base/backups
 data/base/informes
 data/plantilla/backups
+data/json/backups
 data/resultado
 data/ventas_compilatorio
 data/ventas_mod

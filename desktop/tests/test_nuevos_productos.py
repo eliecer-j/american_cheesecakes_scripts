@@ -26,6 +26,21 @@ def test_detectar_candidatos(data_tmp):
     assert all("total_ventas" in c and "ventas" in c for c in candidatos)
 
 
+def test_deteccion_reconoce_nombres_normalizados_existentes(data_tmp):
+    modelo = servicio.cargar_modelo()
+    nombres = [
+        "GALLETERIA CAJA GALLETAS RODOLFO .",
+        "GALLETERIA CAJA DE MINIALFAJORES X16 .",
+    ]
+    equivalencias = np.construir_equivalencias(modelo, nombres, paths.json_productos())
+    assert equivalencias[nombres[0]] == "CAJA GALLETAS RODOLFO"
+    assert equivalencias[nombres[1]] == "CAJA DE MINIALFAJORES X16"
+
+    candidatos = np.detectar_candidatos(modelo, paths.resultado_file(), paths.json_productos())
+    nombres_candidatos = {c["nombre_merge"] for c in candidatos}
+    assert not (set(nombres) & nombres_candidatos)
+
+
 def test_agregar_seleccionados_regenera_y_auto_encuentra(data_tmp):
     modelo = servicio.cargar_modelo()
     candidatos = np.detectar_candidatos(modelo, paths.resultado_file(), paths.json_productos())
@@ -71,6 +86,7 @@ def test_agregar_seleccionados_regenera_y_auto_encuentra(data_tmp):
         paths.plantilla_excel(), paths.resultado_file(), paths.json_productos(), paths.informes_dir()
     )
     assert "PRODUCTO NUEVO PRUEBA" not in salida["extra"]["sobrantes"]
+    assert "CAJA GALLETAS RODOLFO" not in salida["extra"]["sobrantes"]
     wb2 = load_workbook(salida["salidas"][0])
     ws2 = wb2["modificado"]
     fila_nueva = next(

@@ -3,6 +3,7 @@
 # Uso (desde desktop/):
 #   pyinstaller desktop.spec
 # Luego copia la carpeta "data" al lado del .exe generado en dist/GestorDeVentas/data
+# El instalador oficial se crea con build_installer.ps1 / installer.iss.
 
 from pathlib import Path
 

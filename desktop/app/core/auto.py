@@ -6,13 +6,12 @@ con el generador, se copia la hoja y se llenan los valores igual que el script o
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
 
-from . import ajustes
+from . import ajustes, nuevos_productos
 from .excel_base.generador import SHEET_NAME_DEFAULT, build_workbook, load_model
 
 ENCABEZADOS = [
@@ -83,14 +82,18 @@ def run_auto(
 
     resultado = pd.read_csv(resultado_file, sep="|")
 
-    with open(json_file, "r", encoding="utf-8") as archivo:
-        productos_json = json.load(archivo)
-
-    ## cambiar los nombres de la columna nombre en resultado.csv por los nombres reales del stock/ventas
+    # cambiar los nombres de resultado.csv por los nombres reales del Excel base:
+    # primero por el mapeo JSON y, si falta, por coincidencia normalizada
+    nombres_resultado = resultado["nombre"].tolist() if "nombre" in resultado.columns else []
+    equivalencias = nuevos_productos.construir_equivalencias(
+        modelo, nombres_resultado, json_file, nombre_hoja=nombre_hoja
+    )
     for idx, result in resultado.iterrows():
-        for nombre, nombre_merge in productos_json.items():
-            if result["nombre"] == nombre_merge:
-                resultado.loc[idx, "nombre"] = nombre
+        nombre_original = result.get("nombre")
+        if isinstance(nombre_original, str):
+            nombre_excel = equivalencias.get(nombre_original)
+            if nombre_excel and nombre_excel != nombre_original:
+                resultado.loc[idx, "nombre"] = nombre_excel
 
     log("Generando informe…")
     log("Generando :::___")

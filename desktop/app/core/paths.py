@@ -67,6 +67,12 @@ def json_productos() -> Path:
     return data_path("json", "gemini-code.json")
 
 
+def json_backups_dir() -> Path:
+    p = data_path("json", "backups")
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
 def stock_file() -> Path:
     return data_path("test_stock.txt")
 
@@ -109,5 +115,6 @@ def ensure_data_layout() -> None:
         lambda: data_path("plantilla"),
         plantilla_backups_dir,
         lambda: data_path("json"),
+        json_backups_dir,
     ):
         fn()

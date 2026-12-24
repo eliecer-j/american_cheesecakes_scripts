@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...core import history, informes, paths
+from ...core import nuevos_productos as np
 from ...core.excel_base import operaciones, servicio
 from ..widgets import Card, LogConsole, OutputList, Worker
 
@@ -667,6 +668,20 @@ class BaseExcelPage(QWidget):
         self._mostrar_status(f"✗ Error: {mensaje}", "error")
         QMessageBox.critical(self, "Error", mensaje)
 
+    @staticmethod
+    def _adjuntar_mapeo(regen: dict, mapeo_res: dict) -> dict:
+        extra = regen.setdefault("extra", {})
+        extra["mapeo_actualizado"] = bool(mapeo_res.get("actualizado"))
+        if mapeo_res.get("renombrados"):
+            extra["mapeo_renombrados"] = mapeo_res["renombrados"]
+        if mapeo_res.get("eliminados"):
+            extra["mapeo_eliminados"] = mapeo_res["eliminados"]
+        if mapeo_res.get("respaldo"):
+            regen.setdefault("respaldos", {})["mapeo"] = mapeo_res["respaldo"]
+        if mapeo_res.get("actualizado"):
+            regen.setdefault("salidas", []).append(str(paths.json_productos()))
+        return regen
+
     # ------------------------------------------------------------------ acciones
     def _renombrar(self) -> None:
         if self._ocupado() or not self._seleccion:
@@ -684,8 +699,12 @@ class BaseExcelPage(QWidget):
         def tarea(log):
             operaciones.renombrar_producto(self.model, fila, nuevo)
             log(f"Producto renombrado: '{actual}' → '{nuevo}'")
+            mapeo_res = np.renombrar_en_mapeo(paths.json_productos(), actual, nuevo)
+            if mapeo_res.get("actualizado"):
+                log("Mapeo JSON actualizado con el nuevo nombre.")
             log("Regenerando Excel base…")
-            return servicio.regenerar_excel_base(self.model, log=log)
+            regen = servicio.regenerar_excel_base(self.model, log=log)
+            return self._adjuntar_mapeo(regen, mapeo_res)
 
         self._reseleccionar = nuevo
         self._lanzar(tarea, f"Producto renombrado a '{nuevo}'", {"nombre_anterior": actual, "nombre_nuevo": nuevo})
@@ -742,10 +761,13 @@ class BaseExcelPage(QWidget):
         def tarea(log):
             operaciones.eliminar_producto(self.model, fila)
             log(f"Producto eliminado: '{nombre}'")
+            mapeo_res = np.eliminar_del_mapeo(paths.json_productos(), [nombre])
+            if mapeo_res.get("actualizado"):
+                log("Equivalencia eliminada del mapeo JSON.")
             log("Regenerando Excel base…")
             regen = servicio.regenerar_excel_base(self.model, log=log)
             regen["resumen"] = f"Producto '{nombre}' eliminado de la plantilla y del Excel base"
-            return regen
+            return self._adjuntar_mapeo(regen, mapeo_res)
 
         self._lanzar(tarea, f"Producto '{nombre}' eliminado", {"nombre_eliminado": nombre})
 
@@ -774,6 +796,9 @@ class BaseExcelPage(QWidget):
                 f"Sección eliminada: '{res['nombre']}' "
                 f"({res['filas_eliminadas']} filas, {len(res['productos'])} productos)"
             )
+            mapeo_res = np.eliminar_del_mapeo(paths.json_productos(), res["productos"])
+            if mapeo_res.get("actualizado"):
+                log("Equivalencias de la sección eliminadas del mapeo JSON.")
             log("Regenerando Excel base…")
             regen = servicio.regenerar_excel_base(self.model, log=log)
             regen["resumen"] = f"Sección '{res['nombre']}' eliminada de la plantilla y del Excel base"
@@ -783,7 +808,7 @@ class BaseExcelPage(QWidget):
                     "productos_eliminados": res["productos"],
                 }
             )
-            return regen
+            return self._adjuntar_mapeo(regen, mapeo_res)
 
         self._seleccion_seccion = None
         self.btn_eliminar_seccion.setEnabled(False)

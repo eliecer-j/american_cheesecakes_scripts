@@ -13,10 +13,11 @@
 ;   para que la app pueda escribir su carpeta data\ (SQLite, informes, respaldos) sin problemas.
 ; - La carpeta data\ de distribución se toma de los archivos maestros del proyecto,
 ;   NO de dist\GestorDeVentas\data (así no se empaquetan usuarios, informes ni respaldos locales).
+; - El ejecutable y sus dependencias se generan con PyInstaller en dist\GestorDeVentas.
 ; - En actualizaciones, los archivos de datos existentes no se sobrescriben.
 
 #define MyAppName "Gestor de Ventas"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Eliecer"
 #define MyAppExeName "GestorDeVentas.exe"
 
@@ -41,7 +42,7 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 CloseApplications=yes
 RestartApplications=no
 SetupLogging=yes
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion=1.2.0.0
 VersionInfoProductName={#MyAppName}
 
 [Languages]
