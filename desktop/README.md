@@ -27,8 +27,10 @@ con un parámetro único anticaché y, como respaldo, la URL raw
 - Si `achek_001_ventas_informe` es `true`, continúa.
 - Si es `false`, está ausente o la respuesta no es válida, muestra **Licencia vencida** y el correo
   de contacto `eliecerjp47@gmail.com`, y se cierra.
-- Si no hay internet (timeout, DNS o error de conexión), muestra **No hay internet. No se puede
-  continuar.** y se cierra.
+- Si la API de GitHub falla por SSL, timeout o error de red, intenta automáticamente la URL raw de
+  respaldo antes de asumir que no hay conexión.
+- Solo si también falla la URL raw por red/SSL, muestra **No hay internet. No se puede continuar.**
+  y se cierra.
 - Por lo tanto, la app requiere conexión a internet al iniciarse.
 
 ### Credenciales iniciales

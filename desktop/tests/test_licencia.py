@@ -95,13 +95,33 @@ def test_verificar_licencia_fallback_raw_si_falla_api(monkeypatch):
     assert len(llamadas) == 2 and "api.github.com" in llamadas[0] and "raw.githubusercontent.com" in llamadas[1]
 
 
+def test_verificar_licencia_api_ssl_falla_pero_raw_funciona(monkeypatch):
+    import ssl
+
+    error_ssl = urllib.error.URLError(
+        ssl.SSLCertVerificationError(1, "certificate verify failed: certificate has expired")
+    )
+    llamadas = _mock_urlopen(
+        monkeypatch,
+        error_ssl,
+        b'{"achek_001_ventas_informe": true}',
+    )
+    assert licencia.verificar_licencia() == "ok"
+    assert len(llamadas) == 2
+    assert "api.github.com" in llamadas[0]
+    assert "raw.githubusercontent.com" in llamadas[1]
+
+
 def test_verificar_licencia_sin_internet(monkeypatch):
-    _mock_urlopen(monkeypatch, urllib.error.URLError("sin conexión"))
+    error = urllib.error.URLError("sin conexión")
+    llamadas = _mock_urlopen(monkeypatch, error, error)
     assert licencia.verificar_licencia() == "sin_internet"
+    assert len(llamadas) == 2
 
 
 def test_verificar_licencia_timeout(monkeypatch):
-    _mock_urlopen(monkeypatch, TimeoutError("tiempo agotado"))
+    error = TimeoutError("tiempo agotado")
+    _mock_urlopen(monkeypatch, error, error)
     assert licencia.verificar_licencia() == "sin_internet"
 
 

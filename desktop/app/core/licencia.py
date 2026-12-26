@@ -92,7 +92,9 @@ def verificar_licencia(
     except urllib.error.HTTPError:
         texto = None
     except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
-        return "sin_internet"
+        # Puede ser un fallo SSL solo de la API (p. ej. cadena de certificados);
+        # continuar con la URL raw antes de concluir que no hay internet.
+        texto = None
     except Exception:
         texto = None
 
