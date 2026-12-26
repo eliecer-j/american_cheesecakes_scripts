@@ -256,4 +256,4 @@ El instalador queda en `dist\GestorDeVentas_Setup.exe` y:
 - Crea la estructura de carpetas `data\` necesaria para trabajar.
 - En actualizaciones no sobrescribe los archivos de datos existentes (`onlyifdoesntexist`).
 - Crea acceso directo en el menú de inicio y opcionalmente en el escritorio.
-- Usa el icono `assets\gestor_ventas.ico` para el instalador y para el ejecutable.
+- Usa el icono personalizado de American Cheesecakes (`assets\gestor_ventas.ico`) para el instalador y para el ejecutable.
